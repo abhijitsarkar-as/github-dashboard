@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GitHub Dev Activity Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    body { background: #0d1117; color: #c9d1d9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; }
+    .card-header { background: #21262d; border-bottom: 1px solid #30363d; font-weight: 600; }
+    .form-control, .form-label { color: #c9d1d9; }
+    .form-control { background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; }
+    .form-control:focus { background: #0d1117; border-color: #58a6ff; color: #c9d1d9; box-shadow: 0 0 0 3px rgba(88,166,255,0.15); }
+    .btn-primary { background: #238636; border-color: #238636; }
+    .btn-primary:hover { background: #2ea043; border-color: #2ea043; }
+    .stat-card { text-align: center; padding: 1.2rem; }
+    .stat-card .stat-value { font-size: 2.2rem; font-weight: 700; color: #58a6ff; }
+    .stat-card .stat-label { font-size: 0.85rem; color: #8b949e; margin-top: 4px; }
+    .stat-card .stat-sub { font-size: 1rem; color: #3fb950; margin-top: 2px; }
+    .chart-container { position: relative; height: 340px; }
+    table thead th { background: #21262d; color: #8b949e; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    table tbody tr:hover { background: #1c2128; }
+    table td, table th { border-color: #30363d !important; vertical-align: middle; }
+    .badge-commits { background: #1f6feb; }
+    .badge-reviews { background: #388bfd33; color: #58a6ff; border: 1px solid #388bfd; }
+    .spinner-border { width: 3rem; height: 3rem; }
+    #error-box { display: none; }
+    #results { display: none; }
+    .week-heatmap { display: flex; flex-wrap: wrap; gap: 3px; }
+    .week-cell { width: 14px; height: 14px; border-radius: 2px; cursor: default; }
+    .week-cell[data-count="0"] { background: #161b22; border: 1px solid #30363d; }
+    .week-cell[data-level="1"] { background: #0e4429; }
+    .week-cell[data-level="2"] { background: #006d32; }
+    .week-cell[data-level="3"] { background: #26a641; }
+    .week-cell[data-level="4"] { background: #39d353; }
+    .section-title { font-size: 1rem; font-weight: 600; color: #e6edf3; margin-bottom: 1rem; border-left: 3px solid #238636; padding-left: 10px; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #161b22; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+  </style>
+</head>
+<body>
+<div class="container-fluid py-4 px-4">
+
+  <!-- Header -->
+  <div class="d-flex align-items-center mb-4">
+    <svg height="32" viewBox="0 0 16 16" width="32" fill="#c9d1d9" class="me-3">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38
+               0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13
+               -.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66
+               .07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15
+               -.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27
+               .68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12
+               .51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48
+               0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+    </svg>
+    <div>
+      <h1 class="mb-0" style="font-size:1.6rem;font-weight:700;color:#e6edf3;">GitHub Dev Activity Dashboard</h1>
+      <small class="text-muted">Last 6 months · Weekly commits & code review activity</small>
+    </div>
+  </div>
+
+  <!-- Config Form -->
+  <div class="card mb-4">
+    <div class="card-header">Configuration</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-12">
+          <label class="form-label">GitHub Personal Access Token</label>
+          <input type="password" id="token" class="form-control" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"/>
+          <small class="text-muted">Needs <code>repo</code> scope. Token stays in your browser only.</small>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Repositories <small class="text-muted">(one per line, format: owner/repo)</small></label>
+          <textarea id="repos" class="form-control" rows="4" placeholder="octocat/Hello-World&#10;microsoft/vscode"></textarea>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">GitHub Usernames <small class="text-muted">(one per line)</small></label>
+          <textarea id="users" class="form-control" rows="4" placeholder="octocat&#10;torvalds"></textarea>
+        </div>
+        <div class="col-12">
+          <button class="btn btn-primary px-4" onclick="loadDashboard()">Load Dashboard</button>
+          <button class="btn btn-outline-secondary ms-2 px-4" onclick="clearResults()">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loading" class="text-center py-5" style="display:none;">
+    <div class="spinner-border text-success mb-3" role="status"></div>
+    <p class="text-muted" id="loading-msg">Fetching data from GitHub API...</p>
+    <small class="text-muted">Large repos may take up to 60 seconds due to pagination.</small>
+  </div>
+
+  <!-- Error -->
+  <div id="error-box" class="alert alert-danger"></div>
+
+  <!-- Results -->
+  <div id="results">
+
+    <!-- Summary Cards -->
+    <div class="section-title">Summary</div>
+    <div class="row g-3 mb-4" id="summary-cards"></div>
+
+    <!-- Weekly Commits Chart -->
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Weekly Commits</span>
+        <small class="text-muted" id="date-range"></small>
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="commitsChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Review Comments Chart -->
+    <div class="card mb-4">
+      <div class="card-header">PR Review Comments (Total)</div>
+      <div class="card-body">
+        <div class="chart-container" style="height:220px;">
+          <canvas id="reviewsChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Heatmap per user -->
+    <div class="card mb-4">
+      <div class="card-header">Commit Heatmap (per user)</div>
+      <div class="card-body" id="heatmap-container"></div>
+    </div>
+
+    <!-- Weekly Commits Table -->
+    <div class="card mb-4">
+      <div class="card-header">Weekly Commits — Detail Table</div>
+      <div class="card-body p-0" style="overflow-x:auto;">
+        <table class="table table-dark table-bordered table-sm mb-0" id="commits-table">
+          <thead id="commits-thead"></thead>
+          <tbody id="commits-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const COLORS = [
+  '#58a6ff','#3fb950','#f78166','#d2a8ff','#ffa657',
+  '#79c0ff','#56d364','#ff7b72','#bc8cff','#e3b341'
+];
+
+let commitsChartInstance = null;
+let reviewsChartInstance = null;
+
+async function loadDashboard() {
+  const token = document.getElementById('token').value.trim();
+  const repos = document.getElementById('repos').value.trim().split('\n').filter(r => r.trim());
+  const users = document.getElementById('users').value.trim().split('\n').filter(u => u.trim());
+
+  if (!token) return showError('Please enter a GitHub Personal Access Token.');
+  if (!repos.length) return showError('Please enter at least one repository.');
+  if (!users.length) return showError('Please enter at least one username.');
+
+  hideError();
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('loading').style.display = 'block';
+  setLoadingMsg(`Fetching data for ${users.length} user(s) across ${repos.length} repo(s)...`);
+
+  try {
+    const res = await fetch('/api/dashboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, repos, users })
+    });
+
+    if (!res.ok) throw new Error(`Server error: ${res.status}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    document.getElementById('loading').style.display = 'none';
+    renderDashboard(data);
+  } catch (e) {
+    document.getElementById('loading').style.display = 'none';
+    showError(e.message);
+  }
+}
+
+function renderDashboard(data) {
+  document.getElementById('date-range').textContent = `${data.startDate} → ${data.endDate}`;
+  renderSummaryCards(data);
+  renderCommitsChart(data);
+  renderReviewsChart(data);
+  renderHeatmaps(data);
+  renderTable(data);
+  document.getElementById('results').style.display = 'block';
+}
+
+function renderSummaryCards(data) {
+  const container = document.getElementById('summary-cards');
+  container.innerHTML = '';
+  data.users.forEach((u, i) => {
+    const col = document.createElement('div');
+    col.className = 'col-md-3 col-sm-6';
+    col.innerHTML = `
+      <div class="card stat-card h-100">
+        <div style="width:10px;height:4px;background:${COLORS[i % COLORS.length]};border-radius:2px;margin:0 auto 8px;"></div>
+        <div style="font-weight:600;color:#e6edf3;margin-bottom:8px;">${escHtml(u.username)}</div>
+        <div class="stat-value">${u.totalCommits}</div>
+        <div class="stat-label">Total Commits</div>
+        <div class="stat-sub mt-2">${u.reviewComments} review comments</div>
+        <div style="font-size:0.78rem;color:#8b949e;margin-top:4px;">
+          avg ${(u.totalCommits / (data.weeks.length || 1)).toFixed(1)} commits/week
+        </div>
+      </div>`;
+    container.appendChild(col);
+  });
+}
+
+function renderCommitsChart(data) {
+  if (commitsChartInstance) commitsChartInstance.destroy();
+
+  const labels = data.weeks.map(w => {
+    const d = new Date(w);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  });
+
+  const datasets = data.users.map((u, i) => ({
+    label: u.username,
+    data: u.weeklyCommits.map(wc => wc.count),
+    borderColor: COLORS[i % COLORS.length],
+    backgroundColor: COLORS[i % COLORS.length] + '22',
+    tension: 0.3,
+    fill: false,
+    pointRadius: 3,
+    pointHoverRadius: 6,
+    borderWidth: 2,
+  }));
+
+  commitsChartInstance = new Chart(document.getElementById('commitsChart'), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#c9d1d9', boxWidth: 12 } },
+        tooltip: { backgroundColor: '#21262d', borderColor: '#30363d', borderWidth: 1, titleColor: '#e6edf3', bodyColor: '#c9d1d9' }
+      },
+      scales: {
+        x: { ticks: { color: '#8b949e', maxRotation: 45, font: { size: 10 } }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' }, beginAtZero: true, title: { display: true, text: 'Commits', color: '#8b949e' } }
+      }
+    }
+  });
+}
+
+function renderReviewsChart(data) {
+  if (reviewsChartInstance) reviewsChartInstance.destroy();
+
+  reviewsChartInstance = new Chart(document.getElementById('reviewsChart'), {
+    type: 'bar',
+    data: {
+      labels: data.users.map(u => u.username),
+      datasets: [{
+        label: 'Review Comments',
+        data: data.users.map(u => u.reviewComments),
+        backgroundColor: data.users.map((_, i) => COLORS[i % COLORS.length] + 'aa'),
+        borderColor: data.users.map((_, i) => COLORS[i % COLORS.length]),
+        borderWidth: 1, borderRadius: 4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { backgroundColor: '#21262d', borderColor: '#30363d', borderWidth: 1, titleColor: '#e6edf3', bodyColor: '#c9d1d9' }
+      },
+      scales: {
+        x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function renderHeatmaps(data) {
+  const container = document.getElementById('heatmap-container');
+  container.innerHTML = '';
+
+  data.users.forEach((u, i) => {
+    const maxCount = Math.max(...u.weeklyCommits.map(wc => wc.count), 1);
+    const div = document.createElement('div');
+    div.className = 'mb-4';
+    div.innerHTML = `<div style="font-weight:600;color:${COLORS[i % COLORS.length]};margin-bottom:8px;">${escHtml(u.username)}</div>`;
+
+    const heatmap = document.createElement('div');
+    heatmap.className = 'week-heatmap';
+
+    u.weeklyCommits.forEach(wc => {
+      const cell = document.createElement('div');
+      cell.className = 'week-cell';
+      cell.setAttribute('data-count', wc.count);
+      if (wc.count > 0) {
+        const level = Math.ceil((wc.count / maxCount) * 4);
+        cell.setAttribute('data-level', level);
+      }
+      cell.title = `${wc.weekStart}: ${wc.count} commit${wc.count !== 1 ? 's' : ''}`;
+      heatmap.appendChild(cell);
+    });
+
+    div.appendChild(heatmap);
+    container.appendChild(div);
+  });
+}
+
+function renderTable(data) {
+  const thead = document.getElementById('commits-thead');
+  const tbody = document.getElementById('commits-tbody');
+
+  const headerRow = document.createElement('tr');
+  headerRow.innerHTML = '<th>Week</th>' + data.users.map(u =>
+    `<th>${escHtml(u.username)}</th>`
+  ).join('');
+  thead.innerHTML = '';
+  thead.appendChild(headerRow);
+
+  tbody.innerHTML = '';
+  data.weeks.forEach((week, wi) => {
+    const tr = document.createElement('tr');
+    const d = new Date(week);
+    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    tr.innerHTML = `<td style="white-space:nowrap;color:#8b949e;">${label}</td>` +
+      data.users.map(u => {
+        const count = u.weeklyCommits[wi]?.count ?? 0;
+        return `<td>${count > 0
+          ? `<span class="badge badge-commits">${count}</span>`
+          : '<span style="color:#484f58;">—</span>'}</td>`;
+      }).join('');
+    tbody.appendChild(tr);
+  });
+}
+
+function showError(msg) {
+  const box = document.getElementById('error-box');
+  box.textContent = 'Error: ' + msg;
+  box.style.display = 'block';
+}
+
+function hideError() {
+  document.getElementById('error-box').style.display = 'none';
+}
+
+function clearResults() {
+  document.getElementById('results').style.display = 'none';
+  hideError();
+}
+
+function setLoadingMsg(msg) {
+  document.getElementById('loading-msg').textContent = msg;
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
